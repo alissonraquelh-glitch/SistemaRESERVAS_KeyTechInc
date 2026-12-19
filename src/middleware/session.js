@@ -39,7 +39,7 @@ function originCheck(req, res, next) {
 }
 async function loadUser(id) {
   const [rows] = await pool.execute(
-    `SELECT u.id_usuario, u.nombre_completo, u.correo, u.activo, e.rol
+    `SELECT u.id_usuario, u.nombre_completo, u.correo, e.nombre_usuario, u.activo, e.rol
     FROM usuario u JOIN empleado e ON e.id_usuario=u.id_usuario WHERE u.id_usuario=?`,
     [id],
   );
@@ -97,8 +97,13 @@ const requireRoles =
   };
 const attempts = new Map();
 async function login(req, res) {
-  object(req.body, ["correo", "password"]);
-  const correo = string(req.body.correo, "correo", 254).toLowerCase();
+  object(req.body, ["usuario", "correo", "password"]);
+  const identifier = string(
+    req.body.usuario ?? req.body.correo,
+    "usuario",
+    254,
+  ).toLowerCase();
+  const byEmail = identifier.includes("@");
   const password = req.body.password;
   if (
     typeof password !== "string" ||
@@ -106,36 +111,48 @@ async function login(req, res) {
     Buffer.byteLength(password) > 72
   )
     invalid("La contraseña no es válida.");
-  const key = `${req.ip}:${correo}`;
-  const entry = attempts.get(key);
-  if (entry && entry.until > Date.now() && entry.count >= 10)
+  const now = Date.now();
+  const active = (key) => {
+    const item = attempts.get(key);
+    return item && item.until > now ? item : null;
+  };
+  const key = `${req.ip}:${identifier}`;
+  if (active(key)?.count >= 10)
     throw new AppError(
       429,
       "LOGIN_LIMIT",
       "Demasiados intentos. Espera 15 minutos.",
     );
-  for (const [k, item] of attempts)
-    if (item.until <= Date.now()) attempts.delete(k);
+  for (const [k, item] of attempts) if (item.until <= now) attempts.delete(k);
   const [rows] = await pool.execute(
-    `SELECT u.id_usuario, u.nombre_completo, u.correo, u.activo, e.rol, e.contrasena_hash
-    FROM usuario u JOIN empleado e ON e.id_usuario=u.id_usuario WHERE LOWER(u.correo)=? LIMIT 1`,
-    [correo],
+    `SELECT u.id_usuario, u.nombre_completo, u.correo, e.nombre_usuario, u.activo, e.rol, e.contrasena_hash
+    FROM usuario u JOIN empleado e ON e.id_usuario=u.id_usuario
+    WHERE ${byEmail ? "LOWER(u.correo)" : "e.nombre_usuario"}=? LIMIT 1`,
+    [identifier],
   );
   const user = rows[0];
+  // Usuario y correo de una misma cuenta comparten el límite. Si la cuenta ya está bloqueada
+  // desde otro identificador, se responde igual que una contraseña incorrecta para no revelar el vínculo.
+  const accountKey = user ? `${req.ip}:id:${user.id_usuario}` : null;
+  const accountBlocked = accountKey && active(accountKey)?.count >= 10;
   const matches =
-    user && (await bcrypt.compare(password, user.contrasena_hash));
+    user &&
+    !accountBlocked &&
+    (await bcrypt.compare(password, user.contrasena_hash));
   if (!matches || !user.activo || !ROLES.includes(user.rol)) {
-    attempts.set(key, {
-      count: entry && entry.until > Date.now() ? entry.count + 1 : 1,
-      until: Date.now() + 15 * 60 * 1000,
-    });
+    for (const k of [key, !accountBlocked && accountKey].filter(Boolean))
+      attempts.set(k, {
+        count: (active(k)?.count ?? 0) + 1,
+        until: now + 15 * 60 * 1000,
+      });
     throw new AppError(
       401,
       "INVALID_CREDENTIALS",
-      "Correo o contraseña incorrectos.",
+      "Usuario o contraseña incorrectos.",
     );
   }
   attempts.delete(key);
+  attempts.delete(accountKey);
   req.session = {
     uid: user.id_usuario,
     exp: Date.now() + 8 * 60 * 60 * 1000,

@@ -11,12 +11,13 @@ const { nextDay, today, weekday } = require("../lib/agenda");
 
 // Replace the database before importing the app: these tests never load .env or use MySQL.
 const date = nextDay(today());
-let appointments = [], closures = [], active = true;
+let appointments = [], closures = [], active = true, lastLogin = null;
 const hash = bcrypt.hashSync("Security-test-password", 4);
 const employee = { id_usuario: "test-user", nombre_completo: "Test", correo: "test@example.test", activo: 1, rol: "ADMIN", contrasena_hash: hash };
 const configuration = () => ({ id_configuracion: 1, dia_semana: weekday(date), hora_apertura: "08:00:00", hora_cierre: "12:00:00", duracion_bloque_min: 120, capacidad_maxima: 3, activo: active });
 const pool = {
-  execute: async (sql) => {
+  execute: async (sql, params) => {
+    if (sql.includes("contrasena_hash")) lastLogin = { sql, params };
     if (sql.includes("configuracion_agenda")) return [[configuration()]];
     if (sql.includes("bloqueo_agenda")) return [closures];
     if (sql.includes("FROM cita WHERE")) return [appointments];
@@ -131,6 +132,39 @@ test("internal counts, authentication, CSRF, origin, roles and logout remain enf
   employee.rol = "ADMIN";
   await agent.post("/api/auth/logout").set("Origin", "http://localhost:5173").set("X-CSRF-Token", logged.body.data.csrf).send({}).expect(200);
   await agent.get("/api/auth/me").expect(401);
+});
+
+test("login accepts a username or an email and looks up the matching column", async () => {
+  const app = loadApp();
+  await request(app).post("/api/auth/login").set("Origin", "http://localhost:5173").send({ usuario: " Jefe.Taller ", password: credentials.password }).expect(200);
+  assert.match(lastLogin.sql, /e\.nombre_usuario=\?/);
+  assert.deepEqual(lastLogin.params, ["jefe.taller"]);
+  await request(app).post("/api/auth/login").set("Origin", "http://localhost:5173").send({ usuario: "Test@Example.test", password: credentials.password }).expect(200);
+  assert.match(lastLogin.sql, /LOWER\(u\.correo\)=\?/);
+  assert.deepEqual(lastLogin.params, ["test@example.test"]);
+  await request(app).post("/api/auth/login").set("Origin", "http://localhost:5173").send({ password: credentials.password }).expect(400);
+});
+
+test("login rate limit is shared by the username and email of one account", async () => {
+  const app = loadApp();
+  const send = (usuario) => request(app).post("/api/auth/login").set("Origin", "http://localhost:5173").set("X-Forwarded-For", "203.0.113.77").send({ usuario, password: "wrong-password" });
+  for (let i = 0; i < 10; i++) await send("jefe.taller").expect(401);
+  await send("jefe.taller").expect(429);
+  lastLogin = null;
+  await send("jefe.taller").expect(429);
+  assert.equal(lastLogin, null);
+  const queries = lastLogin;
+  await request(app).post("/api/auth/login").set("Origin", "http://localhost:5173").send({ usuario: "test@example.test", password: credentials.password }).expect(401);
+  assert.notEqual(lastLogin, queries);
+  const realNow = Date.now, start = realNow();
+  try {
+    Date.now = () => start + 14 * 60 * 1000;
+    await request(app).post("/api/auth/login").set("Origin", "http://localhost:5173").send({ usuario: "test@example.test", password: credentials.password }).expect(401);
+    Date.now = () => start + 16 * 60 * 1000;
+    await request(app).post("/api/auth/login").set("Origin", "http://localhost:5173").send({ usuario: "test@example.test", password: credentials.password }).expect(200);
+  } finally {
+    Date.now = realNow;
+  }
 });
 
 test("login rate limit remains active", async () => {

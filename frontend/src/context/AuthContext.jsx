@@ -14,6 +14,7 @@ const AuthContext = createContext(null);
 const mapUser = (u) => ({
   id: u.id_usuario,
   email: u.correo,
+  username: u.nombre_usuario,
   name: u.nombre_completo,
   role: {
     ADMIN: "admin",
@@ -63,7 +64,7 @@ export function AuthProvider({ children }) {
     async (email, password) => {
       try {
         const r = await apiRequest(R.AUTH_LOGIN, {
-          body: { correo: email.trim(), password },
+          body: { usuario: email.trim(), password },
         });
         accept(r.data);
         setSessionError(null);

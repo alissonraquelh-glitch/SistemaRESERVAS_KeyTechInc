@@ -22,6 +22,17 @@ function string(value, field, max, required = true) {
     invalid(`El campo ${field} no es válido.`, [field]);
   return value.trim();
 }
+function username(value, required = true) {
+  const normalized = string(value, "nombre_usuario", 50, required);
+  if (normalized === null) return null;
+  const lower = normalized.toLowerCase();
+  if (!/^[a-z0-9._-]{3,50}$/.test(lower))
+    invalid(
+      "El nombre de usuario debe tener de 3 a 50 caracteres: letras sin tilde, números, punto, guion o guion bajo.",
+      ["nombre_usuario"],
+    );
+  return lower;
+}
 function civilDate(value, field = "fecha") {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value))
     invalid(`${field} debe usar YYYY-MM-DD.`, [field]);
@@ -94,6 +105,7 @@ function dateRange(query, { maxDays } = {}) {
   return { desde, hasta };
 }
 module.exports = {
+  username,
   addDays,
   daysBetween,
   dateRange,

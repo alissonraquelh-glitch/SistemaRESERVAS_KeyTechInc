@@ -45,7 +45,8 @@ $employeePassword = Read-Host 'Contraseña (mínimo 8 caracteres)' -AsSecureStri
 $employeeInput = @{
   nombre_completo = Read-Host 'Nombre completo'
   telefono = Read-Host 'Teléfono'
-  correo = Read-Host 'Correo'
+  nombre_usuario = Read-Host 'Nombre de usuario (ej. secretaria)'
+  correo = Read-Host 'Correo (opcional)'
   rol = Read-Host 'Rol'
   password = [System.Net.NetworkCredential]::new('', $employeePassword).Password
 }
@@ -55,7 +56,7 @@ $employeeInput.Clear()
 Remove-Variable employeeInput, employeePassword
 ```
 
-La contraseña admite hasta 72 bytes. Solo se imprime identificador, correo y rol. La herramienta no reemplaza cuentas con correo duplicado. No hay registro público de empleados.
+Cada empleado necesita un `nombre_usuario` (3 a 50 caracteres: letras sin tilde, números, `.`, `-` o `_`), un `correo`, o ambos; puede iniciar sesión con cualquiera de los dos. Si el correo queda vacío, envíalo como `null` o elimínalo del objeto. La contraseña admite hasta 72 bytes. Solo se imprime identificador, nombre de usuario, correo y rol. La herramienta no reemplaza cuentas con nombre de usuario o correo duplicado. No hay registro público de empleados.
 
 ## Migración y datos de demostración
 
@@ -63,6 +64,7 @@ La contraseña admite hasta 72 bytes. Solo se imprime identificador, correo y ro
 - La migración agrega columnas faltantes, estados, `creado_en` y rutinas. Los servicios históricos desconocidos quedan `NULL`; al editar esas citas se debe seleccionar un servicio real. Las nuevas altas siempre lo exigen.
 - Revisar capacidad por día: si la columna no existía, la migración utiliza inicialmente 1. No inventa servicios ni modifica horarios de citas.
 - **V7.1:** respaldar y aplicar `db/migrations/003_servicio_detalle.sql` **antes** de desplegar el backend V7.1. Agrega la columna nullable `cita.servicio_detalle` solo si no existe; es idempotente y no modifica datos. Las instalaciones nuevas ya la reciben en el esquema completo.
+- **V7.2:** respaldar y aplicar `db/migrations/004_nombre_usuario.sql` **antes** de desplegar el backend V7.2. Agrega la columna nullable `empleado.nombre_usuario` (única) solo si no existe; es idempotente y no modifica datos. Las instalaciones nuevas ya la reciben en el esquema completo.
 - `db/routines.v6.sql` contiene las mismas rutinas que el esquema, para actualizaciones específicas. No agrega columnas.
 - `db/seed.demo.sql` es exclusivo de desarrollo/pruebas. Incluye jornada y citas con los cinco estados; no incluye credenciales. No ejecutarlo en producción.
 - Para empleados de prueba, ejecutar opcionalmente `db/seed.empleados.demo.sql` después del esquema. Crea una cuenta por cada rol actual con contraseña inicial `DemoTaller2026!`; no cambia cuentas existentes. Este seed es exclusivo de desarrollo; para personal real usar la herramienta de provisión.

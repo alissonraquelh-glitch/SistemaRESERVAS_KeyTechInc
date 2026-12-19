@@ -38,8 +38,11 @@ CREATE TABLE empleado (
     tipo             ENUM('CLIENTE', 'EMPLEADO') NOT NULL DEFAULT 'EMPLEADO',
     contrasena_hash  VARCHAR(255) NOT NULL,
     rol              ENUM('SECRETARIA', 'JEFE_TALLER', 'DUENO', 'ADMIN') NOT NULL,
+    nombre_usuario   VARCHAR(50)  DEFAULT NULL,
     PRIMARY KEY (id_usuario),
+    UNIQUE KEY ux_empleado_nombre_usuario (nombre_usuario),
     CONSTRAINT ck_empleado_tipo CHECK (tipo = 'EMPLEADO'),
+    CONSTRAINT ck_empleado_nombre_usuario CHECK (nombre_usuario IS NULL OR REGEXP_LIKE(nombre_usuario, '^[a-z0-9._-]{3,50}$', 'c')),
     CONSTRAINT fk_empleado_usuario FOREIGN KEY (id_usuario, tipo) 
         REFERENCES usuario (id_usuario, tipo) ON DELETE CASCADE
 ) ENGINE=InnoDB;

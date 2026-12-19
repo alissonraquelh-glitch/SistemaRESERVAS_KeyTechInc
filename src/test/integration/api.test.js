@@ -50,6 +50,10 @@ describe("API V6 con MySQL real", { skip: !database }, () => {
     );
     await importSql(
       adminConnection,
+      path.resolve(__dirname, "../../../db/migrations/004_nombre_usuario.sql"),
+    );
+    await importSql(
+      adminConnection,
       path.resolve(__dirname, "../../../db/seed.demo.sql"),
     );
     pool = require("../../config/database");
@@ -67,7 +71,7 @@ describe("API V6 con MySQL real", { skip: !database }, () => {
     await Empleado.create({
       nombre_completo: "Jefe Test",
       telefono: "70000001",
-      correo: "jefe@example.test",
+      nombre_usuario: "jefe.test",
       contrasena_hash: hash,
       rol: "JEFE_TALLER",
     });
@@ -87,8 +91,10 @@ describe("API V6 con MySQL real", { skip: !database }, () => {
     const jefeLogged = await jefe
       .post("/api/auth/login")
       .set("Origin", "http://localhost:5173")
-      .send({ correo: "jefe@example.test", password: "Test-password-123" })
+      .send({ usuario: "Jefe.Test", password: "Test-password-123" })
       .expect(200);
+    assert.equal(jefeLogged.body.data.usuario.nombre_usuario, "jefe.test");
+    assert.equal(jefeLogged.body.data.usuario.correo, null);
     jefeCsrf = jefeLogged.body.data.csrf;
   });
   after(async () => {
@@ -461,6 +467,25 @@ describe("API V6 con MySQL real", { skip: !database }, () => {
         "SELECT servicio_detalle FROM cita WHERE id_cita='legacy-cita'",
       );
       assert.equal(legacyRow.servicio_detalle, null);
+      for (let run = 0; run < 2; run++)
+        await importSql(
+          adminConnection,
+          path.resolve(__dirname, "../../../db/migrations/004_nombre_usuario.sql"),
+        );
+      const [usernameColumn] = await adminConnection.query(
+        "SHOW COLUMNS FROM empleado LIKE 'nombre_usuario'",
+      );
+      assert.equal(usernameColumn.length, 1);
+      await assert.rejects(
+        adminConnection.query(
+          "INSERT INTO usuario(id_usuario,tipo,nombre_completo,telefono) VALUES('legacy-emp','EMPLEADO','Emp','70000000')",
+        ).then(() =>
+          adminConnection.query(
+            "INSERT INTO empleado(id_usuario,contrasena_hash,rol,nombre_usuario) VALUES('legacy-emp','x','ADMIN','Con Espacio')",
+          ),
+        ),
+        /ck_empleado_nombre_usuario/,
+      );
     } finally {
       await adminConnection.query(`USE \`${database}\``);
       await adminConnection.query(`DROP DATABASE \`${legacy}\``);

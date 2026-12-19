@@ -133,15 +133,24 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "usuario": {
+                    "type": "string",
+                    "description": "Nombre de usuario o correo del empleado."
+                  },
                   "correo": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "Alias de compatibilidad de usuario."
                   },
                   "password": {
                     "type": "string",
                     "format": "password"
                   }
                 },
-                "required": ["correo", "password"],
+                "required": ["password"],
+                "anyOf": [
+                  { "required": ["usuario"] },
+                  { "required": ["correo"] }
+                ],
                 "additionalProperties": false
               }
             }
@@ -4375,6 +4384,9 @@
             "type": "string"
           },
           "correo": {
+            "type": ["string", "null"]
+          },
+          "nombre_usuario": {
             "type": ["string", "null"]
           },
           "activo": {
