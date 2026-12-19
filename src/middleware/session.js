@@ -111,6 +111,19 @@ async function login(req, res) {
     Buffer.byteLength(password) > 72
   )
     invalid("La contraseña no es válida.");
+  const now = Date.now();
+  const active = (key) => {
+    const item = attempts.get(key);
+    return item && item.until > now ? item : null;
+  };
+  const key = `${req.ip}:${identifier}`;
+  if (active(key)?.count >= 10)
+    throw new AppError(
+      429,
+      "LOGIN_LIMIT",
+      "Demasiados intentos. Espera 15 minutos.",
+    );
+  for (const [k, item] of attempts) if (item.until <= now) attempts.delete(k);
   const [rows] = await pool.execute(
     `SELECT u.id_usuario, u.nombre_completo, u.correo, e.nombre_usuario, u.activo, e.rol, e.contrasena_hash
     FROM usuario u JOIN empleado e ON e.id_usuario=u.id_usuario
@@ -118,24 +131,20 @@ async function login(req, res) {
     [identifier],
   );
   const user = rows[0];
-  // Un solo contador por cuenta, aunque se intente con su usuario y con su correo.
-  const key = `${req.ip}:${user ? `id:${user.id_usuario}` : identifier}`;
-  const entry = attempts.get(key);
-  if (entry && entry.until > Date.now() && entry.count >= 10)
-    throw new AppError(
-      429,
-      "LOGIN_LIMIT",
-      "Demasiados intentos. Espera 15 minutos.",
-    );
-  for (const [k, item] of attempts)
-    if (item.until <= Date.now()) attempts.delete(k);
+  // Usuario y correo de una misma cuenta comparten el límite. Si la cuenta ya está bloqueada
+  // desde otro identificador, se responde igual que una contraseña incorrecta para no revelar el vínculo.
+  const accountKey = user ? `${req.ip}:id:${user.id_usuario}` : null;
+  const accountBlocked = accountKey && active(accountKey)?.count >= 10;
   const matches =
-    user && (await bcrypt.compare(password, user.contrasena_hash));
+    user &&
+    !accountBlocked &&
+    (await bcrypt.compare(password, user.contrasena_hash));
   if (!matches || !user.activo || !ROLES.includes(user.rol)) {
-    attempts.set(key, {
-      count: entry && entry.until > Date.now() ? entry.count + 1 : 1,
-      until: Date.now() + 15 * 60 * 1000,
-    });
+    for (const k of [key, accountKey].filter(Boolean))
+      attempts.set(k, {
+        count: (active(k)?.count ?? 0) + 1,
+        until: now + 15 * 60 * 1000,
+      });
     throw new AppError(
       401,
       "INVALID_CREDENTIALS",
@@ -143,6 +152,7 @@ async function login(req, res) {
     );
   }
   attempts.delete(key);
+  attempts.delete(accountKey);
   req.session = {
     uid: user.id_usuario,
     exp: Date.now() + 8 * 60 * 60 * 1000,
