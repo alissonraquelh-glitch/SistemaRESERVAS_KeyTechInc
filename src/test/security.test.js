@@ -145,6 +145,14 @@ test("login accepts a username or an email and looks up the matching column", as
   await request(app).post("/api/auth/login").set("Origin", "http://localhost:5173").send({ password: credentials.password }).expect(400);
 });
 
+test("login rate limit is shared by the username and email of one account", async () => {
+  const app = loadApp();
+  const send = (usuario) => request(app).post("/api/auth/login").set("Origin", "http://localhost:5173").set("X-Forwarded-For", "203.0.113.77").send({ usuario, password: "wrong-password" });
+  for (let i = 0; i < 5; i++) await send("jefe.taller").expect(401);
+  for (let i = 0; i < 5; i++) await send("test@example.test").expect(401);
+  await send("jefe.taller").expect(429);
+});
+
 test("login rate limit remains active", async () => {
   const app = loadApp();
   for (let i = 0; i < 10; i++)

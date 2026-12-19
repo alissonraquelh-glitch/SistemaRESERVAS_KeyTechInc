@@ -111,7 +111,15 @@ async function login(req, res) {
     Buffer.byteLength(password) > 72
   )
     invalid("La contraseña no es válida.");
-  const key = `${req.ip}:${identifier}`;
+  const [rows] = await pool.execute(
+    `SELECT u.id_usuario, u.nombre_completo, u.correo, e.nombre_usuario, u.activo, e.rol, e.contrasena_hash
+    FROM usuario u JOIN empleado e ON e.id_usuario=u.id_usuario
+    WHERE ${byEmail ? "LOWER(u.correo)" : "e.nombre_usuario"}=? LIMIT 1`,
+    [identifier],
+  );
+  const user = rows[0];
+  // Un solo contador por cuenta, aunque se intente con su usuario y con su correo.
+  const key = `${req.ip}:${user ? `id:${user.id_usuario}` : identifier}`;
   const entry = attempts.get(key);
   if (entry && entry.until > Date.now() && entry.count >= 10)
     throw new AppError(
@@ -121,13 +129,6 @@ async function login(req, res) {
     );
   for (const [k, item] of attempts)
     if (item.until <= Date.now()) attempts.delete(k);
-  const [rows] = await pool.execute(
-    `SELECT u.id_usuario, u.nombre_completo, u.correo, e.nombre_usuario, u.activo, e.rol, e.contrasena_hash
-    FROM usuario u JOIN empleado e ON e.id_usuario=u.id_usuario
-    WHERE ${byEmail ? "LOWER(u.correo)" : "e.nombre_usuario"}=? LIMIT 1`,
-    [identifier],
-  );
-  const user = rows[0];
   const matches =
     user && (await bcrypt.compare(password, user.contrasena_hash));
   if (!matches || !user.activo || !ROLES.includes(user.rol)) {
