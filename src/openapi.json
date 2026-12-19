@@ -147,6 +147,10 @@
                   }
                 },
                 "required": ["password"],
+                "anyOf": [
+                  { "required": ["usuario"] },
+                  { "required": ["correo"] }
+                ],
                 "additionalProperties": false
               }
             }
