@@ -28,11 +28,13 @@ export default function LoginModal() {
     >
       <form onSubmit={submit} className="space-y-4">
         <label className="block text-sm font-bold">
-          Correo electrónico
+          Usuario o correo
           <input
             required
-            type="email"
+            type="text"
             autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             className="block mt-1 w-full border p-3 rounded-xl"

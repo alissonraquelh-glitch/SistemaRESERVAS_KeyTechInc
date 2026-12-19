@@ -1,6 +1,6 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { addDays, dateRange, daysBetween } = require("../lib/validation");
+const { addDays, dateRange, daysBetween, username } = require("../lib/validation");
 const { sanitize, csvCell } = require("../lib/auditExport");
 test("rangos civiles: suma de días, límites y máximo de 30 días", () => {
   assert.equal(addDays("2026-02-28", 1), "2026-03-01");
@@ -37,4 +37,12 @@ test("auditoría: se omiten claves sensibles en cualquier nivel", () => {
     }),
     { antes: { nombre: "Ana" }, lista: [{ ok: 1 }] },
   );
+});
+
+test("nombre de usuario se normaliza y valida", () => {
+  assert.equal(username(" Jefe.Taller_1 "), "jefe.taller_1");
+  assert.equal(username(undefined, false), null);
+  for (const bad of ["ab", "con espacio", "ñandu", "a@b.com", "x".repeat(51)])
+    assert.throws(() => username(bad), /nombre de usuario|nombre_usuario/);
+  assert.throws(() => username(""), /obligatorio/);
 });

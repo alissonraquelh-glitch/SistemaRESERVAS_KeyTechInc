@@ -4,6 +4,7 @@ const pool = require("../config/database");
 const Empleado = require("../models/Empleado");
 const { transaction } = require("../lib/transaction");
 const { clientInput } = require("../services/agendamientoService");
+const { username } = require("../lib/validation");
 
 async function main() {
   let text = "";
@@ -28,17 +29,20 @@ async function main() {
     correo: input.correo,
     documento_identidad: "EMPLEADO",
   });
-  if (!user.correo) throw new Error("El correo es obligatorio.");
+  const nombre_usuario = username(input.nombre_usuario, false);
+  if (!user.correo && !nombre_usuario)
+    throw new Error("Indica un nombre de usuario o un correo.");
   const hash = await bcrypt.hash(input.password, 12);
   const result = await transaction((connection) =>
     Empleado.create(
-      { ...user, rol: input.rol, contrasena_hash: hash },
+      { ...user, nombre_usuario, rol: input.rol, contrasena_hash: hash },
       connection,
     ),
   );
   console.log(
     JSON.stringify({
       id_usuario: result.id_usuario,
+      nombre_usuario: result.nombre_usuario,
       correo: result.correo,
       rol: result.rol,
     }),
@@ -47,7 +51,11 @@ async function main() {
 main()
   .catch((error) => {
     console.error(
-      error.code === "ER_DUP_ENTRY" ? "El correo ya existe." : error.message,
+      error.code === "ER_DUP_ENTRY"
+        ? error.message.includes("nombre_usuario")
+          ? "El nombre de usuario ya existe."
+          : "El correo ya existe."
+        : error.message,
     );
     process.exitCode = 1;
   })

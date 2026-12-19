@@ -5,11 +5,12 @@ const pool = require("../config/database");
 class Empleado extends BaseModel {
   static table = "empleado";
   static primaryKey = "id_usuario";
-  static columns = ["id_usuario", "tipo", "contrasena_hash", "rol"];
+  static columns = ["id_usuario", "tipo", "contrasena_hash", "rol", "nombre_usuario"];
   static createFields = [
     "nombre_completo",
     "telefono",
     "correo",
+    "nombre_usuario",
     "contrasena_hash",
     "rol",
   ];
@@ -17,6 +18,7 @@ class Empleado extends BaseModel {
     "nombre_completo",
     "telefono",
     "correo",
+    "nombre_usuario",
     "contrasena_hash",
     "rol",
   ];
@@ -33,7 +35,7 @@ class Empleado extends BaseModel {
 
     const [rows] = await connection.execute(
       `SELECT u.id_usuario, u.nombre_completo, u.telefono, u.correo, u.activo, u.creado_en,
-							e.contrasena_hash, e.rol
+							e.nombre_usuario, e.contrasena_hash, e.rol
 			 FROM empleado e JOIN usuario u ON u.id_usuario = e.id_usuario
 			 LIMIT ? OFFSET ?`,
       [limit, offset],
@@ -44,7 +46,7 @@ class Empleado extends BaseModel {
   static async findById(id, connection = pool) {
     const [rows] = await connection.execute(
       `SELECT u.id_usuario, u.nombre_completo, u.telefono, u.correo, u.activo, u.creado_en,
-							e.contrasena_hash, e.rol
+							e.nombre_usuario, e.contrasena_hash, e.rol
 			 FROM empleado e JOIN usuario u ON u.id_usuario = e.id_usuario
 			 WHERE e.id_usuario = ? LIMIT 1`,
       [id],
@@ -65,8 +67,8 @@ class Empleado extends BaseModel {
         [id, data.nombre_completo, data.telefono, data.correo ?? null],
       );
       await connection.execute(
-        "INSERT INTO empleado (id_usuario, contrasena_hash, rol) VALUES (?, ?, ?)",
-        [id, data.contrasena_hash, data.rol],
+        "INSERT INTO empleado (id_usuario, nombre_usuario, contrasena_hash, rol) VALUES (?, ?, ?, ?)",
+        [id, data.nombre_usuario ?? null, data.contrasena_hash, data.rol],
       );
       if (!externalConnection) await connection.commit();
       return await this.findById(id, connection);
@@ -83,7 +85,7 @@ class Empleado extends BaseModel {
     const userFields = ["nombre_completo", "telefono", "correo"].filter(
       (field) => field in data,
     );
-    const employeeFields = ["contrasena_hash", "rol"].filter(
+    const employeeFields = ["nombre_usuario", "contrasena_hash", "rol"].filter(
       (field) => field in data,
     );
     const connection = externalConnection || (await pool.getConnection());
