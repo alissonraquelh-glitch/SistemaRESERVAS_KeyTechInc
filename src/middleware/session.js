@@ -140,7 +140,7 @@ async function login(req, res) {
     !accountBlocked &&
     (await bcrypt.compare(password, user.contrasena_hash));
   if (!matches || !user.activo || !ROLES.includes(user.rol)) {
-    for (const k of [key, accountKey].filter(Boolean))
+    for (const k of [key, !accountBlocked && accountKey].filter(Boolean))
       attempts.set(k, {
         count: (active(k)?.count ?? 0) + 1,
         until: now + 15 * 60 * 1000,

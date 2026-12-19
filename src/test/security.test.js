@@ -150,12 +150,21 @@ test("login rate limit is shared by the username and email of one account", asyn
   const send = (usuario) => request(app).post("/api/auth/login").set("Origin", "http://localhost:5173").set("X-Forwarded-For", "203.0.113.77").send({ usuario, password: "wrong-password" });
   for (let i = 0; i < 10; i++) await send("jefe.taller").expect(401);
   await send("jefe.taller").expect(429);
-  const queries = lastLogin;
-  await request(app).post("/api/auth/login").set("Origin", "http://localhost:5173").send({ usuario: "test@example.test", password: credentials.password }).expect(401);
-  assert.notEqual(lastLogin, queries);
   lastLogin = null;
   await send("jefe.taller").expect(429);
   assert.equal(lastLogin, null);
+  const queries = lastLogin;
+  await request(app).post("/api/auth/login").set("Origin", "http://localhost:5173").send({ usuario: "test@example.test", password: credentials.password }).expect(401);
+  assert.notEqual(lastLogin, queries);
+  const realNow = Date.now, start = realNow();
+  try {
+    Date.now = () => start + 14 * 60 * 1000;
+    await request(app).post("/api/auth/login").set("Origin", "http://localhost:5173").send({ usuario: "test@example.test", password: credentials.password }).expect(401);
+    Date.now = () => start + 16 * 60 * 1000;
+    await request(app).post("/api/auth/login").set("Origin", "http://localhost:5173").send({ usuario: "test@example.test", password: credentials.password }).expect(200);
+  } finally {
+    Date.now = realNow;
+  }
 });
 
 test("login rate limit remains active", async () => {
